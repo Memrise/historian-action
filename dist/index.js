@@ -32894,7 +32894,9 @@ function expand(template, context) {
         }
         expression.split(/,/g).forEach(function(variable) {
           var tmp = /([^:\*]*)(?::(\d+)|(\*))?/.exec(variable);
-          values.push(getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
+          values.push(
+            ...getValues(context, operator, tmp[1], tmp[2] || tmp[3])
+          );
         });
         if (operator && operator !== "+") {
           var separator = ",";
@@ -33947,7 +33949,7 @@ class RequestError extends Error {
 
 
 // pkg/dist-src/version.js
-var dist_bundle_VERSION = "10.0.16";
+var dist_bundle_VERSION = "10.0.19";
 
 // pkg/dist-src/defaults.js
 var defaults_default = {
@@ -34025,10 +34027,7 @@ async function fetchWrapper(requestOptions) {
   }
   const status = fetchResponse.status;
   const url = fetchResponse.url;
-  const responseHeaders = {};
-  for (const [key, value] of fetchResponse.headers) {
-    responseHeaders[key] = value;
-  }
+  const responseHeaders = Object.fromEntries(fetchResponse.headers);
   const octokitResponse = {
     url,
     status,
@@ -34098,7 +34097,7 @@ async function getResponseData(response) {
   }
 }
 function isJSONResponse(mimetype) {
-  return mimetype.type === "application/json" || mimetype.type === "application/scim+json";
+  return mimetype.type === "application/json" || mimetype.type === "application/graphql-response+json" || mimetype.type === "application/scim+json";
 }
 function toErrorMessage(data) {
   if (typeof data === "string") {
@@ -34110,9 +34109,9 @@ function toErrorMessage(data) {
   if (typeof data === "object" && data !== null && "message" in data) {
     const objectData = data;
     const suffix = "documentation_url" in objectData ? ` - ${objectData.documentation_url}` : "";
-    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
+    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
   }
-  return `Unknown error: ${JSON.stringify(data)}`;
+  return `Unknown error: ${JSONStringify(data)}`;
 }
 
 // pkg/dist-src/with-defaults.js
@@ -37958,10 +37957,8 @@ const bigNanoInHour = /*@__PURE__*/ BigInt(internal_nanoInHour);
 
 const bigNanoInUtcDay = /*@__PURE__*/ BigInt(nanoInUtcDay);
 
-function divideBigNanoToExactNumber(bigNano, divisorNano) {
-  const days = Number(bigNano / bigNanoInUtcDay);
-  const timeNano = Number(bigNano % bigNanoInUtcDay);
-  return days * (nanoInUtcDay / divisorNano) + (Math.trunc(timeNano / divisorNano) + timeNano % divisorNano / divisorNano);
+function divideNanoToNumber(numerator, denominator) {
+  return Number((numerator << 256n) / denominator) / 2 ** 256;
 }
 
 const timeFieldNamesAsc = /*@__PURE__*/ unitNamesAsc.slice(0, 6);
@@ -38264,7 +38261,7 @@ function constrainIsoDateFields(isoDate, overflow) {
 }
 
 function computeCalendarDateFields(calendar, isoDate) {
-  return calendar ? calendar.de(isoDate) : isoDate;
+  return calendar ? calendar.ae(isoDate) : isoDate;
 }
 
 function computeCalendarMonthCodeParts(calendar, year, month) {
@@ -38276,7 +38273,7 @@ function computeCalendarEraFields(calendar, isoDate) {
 }
 
 function computeCalendarIsoFieldsFromParts(calendar, year, month, day) {
-  return calendar ? calendar.fe(year, month, day) : computeIsoFieldsFromParts(year, month, day);
+  return calendar ? calendar.de(year, month, day) : computeIsoFieldsFromParts(year, month, day);
 }
 
 function computeCalendarMonthsInYearForYear(calendar, year) {
@@ -38295,7 +38292,7 @@ function computeCalendarMonthCode(calendar, isoDate) {
 
 function computeCalendarInLeapYear(calendar, isoDate) {
   const {year: year} = computeCalendarDateFields(calendar, isoDate);
-  return calendar ? calendar.q(year) : computeIsoInLeapYear(year);
+  return calendar ? calendar.p(year) : computeIsoInLeapYear(year);
 }
 
 function computeCalendarMonthsInYear(calendar, isoDate) {
@@ -38639,8 +38636,9 @@ function roundWithMode(num, roundingMode) {
 }
 
 function totalRelativeUnit(wholeValue, sign, endEpochNano, moveValueToEpochNano) {
-  const unitWindow = clampRelativeUnitValue(wholeValue, sign, moveValueToEpochNano, endEpochNano);
-  return interpolateRelativeUnitWindow(unitWindow, Number(endEpochNano - unitWindow.N) / Number(unitWindow.te - unitWindow.N));
+  const {me: startValue, _: epochNano0, ee: epochNano1} = clampRelativeUnitValue(wholeValue, sign, moveValueToEpochNano, endEpochNano);
+  const windowNano = epochNano1 - epochNano0;
+  return windowNano ? divideNanoToNumber(BigInt(startValue) * windowNano + BigInt(sign) * (endEpochNano - epochNano0), windowNano) : startValue;
 }
 
 function roundRelativeUnit(wholeValue, sign, endEpochNano, moveValueToEpochNano, roundingInc, roundingMode) {
@@ -38648,27 +38646,24 @@ function roundRelativeUnit(wholeValue, sign, endEpochNano, moveValueToEpochNano,
 }
 
 function roundRelativeUnitWindow(unitWindow, endEpochNano, roundingInc, roundingMode) {
-  return roundNumberToInc(interpolateRelativeUnitWindow(unitWindow, computeEpochNanoFrac(endEpochNano, unitWindow.N, unitWindow.te)), roundingInc, roundingMode);
+  const fraction = computeEpochNanoFrac(endEpochNano, unitWindow._, unitWindow.ee);
+  return roundNumberToInc(unitWindow.me + fraction * (unitWindow.qe - unitWindow.me), roundingInc, roundingMode);
 }
 
 function clampRelativeUnitValue(startValue, valueDelta, moveValueToEpochNano, epochNanoProgress) {
   let unitWindow = computeRelativeUnitWindow(startValue, valueDelta, moveValueToEpochNano);
-  return ((epochNanoProgress, epochNano0, epochNano1, sign) => sign > 0 ? epochNano0 <= epochNanoProgress && epochNanoProgress <= epochNano1 : epochNano1 <= epochNanoProgress && epochNanoProgress <= epochNano0)(epochNanoProgress, unitWindow.N, unitWindow.te, Math.sign(valueDelta)) || (unitWindow = computeRelativeUnitWindow(startValue + valueDelta, valueDelta, moveValueToEpochNano)), 
+  return ((epochNanoProgress, epochNano0, epochNano1, sign) => sign > 0 ? epochNano0 <= epochNanoProgress && epochNanoProgress <= epochNano1 : epochNano1 <= epochNanoProgress && epochNanoProgress <= epochNano0)(epochNanoProgress, unitWindow._, unitWindow.ee, Math.sign(valueDelta)) || (unitWindow = computeRelativeUnitWindow(startValue + valueDelta, valueDelta, moveValueToEpochNano)), 
   unitWindow;
 }
 
 function computeRelativeUnitWindow(startValue, valueDelta, moveValueToEpochNano) {
   const endValue = startValue + valueDelta;
   return {
-    ve: startValue,
-    pe: endValue,
-    N: moveValueToEpochNano(startValue),
-    te: moveValueToEpochNano(endValue)
+    me: startValue,
+    qe: endValue,
+    _: moveValueToEpochNano(startValue),
+    ee: moveValueToEpochNano(endValue)
   };
-}
-
-function interpolateRelativeUnitWindow(unitWindow, fraction) {
-  return unitWindow.ve + fraction * (unitWindow.pe - unitWindow.ve);
 }
 
 function computeEpochNanoFrac(epochNanoProgress, epochNano0, epochNano1) {
@@ -38723,7 +38718,7 @@ function roundZonedEpochSlotsToUnit(slots, smallestUnit, roundingInc, roundingMo
 
 function computeZonedHoursInDay(slots) {
   const [epochNano0, epochNano1] = computeZonedDayEpochInterval(slots);
-  return divideBigNanoToExactNumber(epochNano1 - epochNano0, internal_nanoInHour);
+  return Number(epochNano1 - epochNano0) / internal_nanoInHour;
 }
 
 function computeZonedStartOfDay(slots) {
@@ -38766,6 +38761,14 @@ function roundRelativeDuration(durationFields, endEpochNano, largestUnit, smalle
     return durationFields;
   })(roundedDurationFields, roundedEpochNano, largestUnit, Math.max(6, smallestUnit), sign, relativeOps)), 
   roundedDurationFields;
+}
+
+function roundDayTimeDuration(durationFields, largestUnit, smallestUnit, roundingInc, roundingMode) {
+  const roundedBigNano = roundBigNanoToInc(durationDayTimeToBigNano(durationFields), computeBigNanoInc(smallestUnit, roundingInc), roundingMode);
+  return {
+    ...durationFieldDefaults,
+    ...nanoToDurationDayTimeFields(roundedBigNano, largestUnit)
+  };
 }
 
 function roundDayTimeDurationByInc(durationFields, nanoInc, roundingMode) {
@@ -38817,7 +38820,7 @@ function nudgeRelativeDuration(sign, durationFields, endEpochNano, _largestUnit,
   const nudgeWindow = clampRelativeUnitValue(truncedVal, roundingInc * sign, value => (baseDurationFields[smallestUnitFieldName] = value, 
   moveRelativeMarkerToEpochNano(relativeOps, baseDurationFields)), endEpochNano);
   const roundedVal = roundRelativeUnitWindow(nudgeWindow, endEpochNano, roundingInc, roundingMode);
-  return baseDurationFields[smallestUnitFieldName] = roundedVal, [ baseDurationFields, roundedVal === nudgeWindow.pe ? nudgeWindow.te : nudgeWindow.N, roundedVal !== truncedVal ];
+  return baseDurationFields[smallestUnitFieldName] = roundedVal, [ baseDurationFields, roundedVal === nudgeWindow.qe ? nudgeWindow.ee : nudgeWindow._, roundedVal !== truncedVal ];
 }
 
 function nudgeZonedTimeDuration(sign, durationFields, _endEpochNano, _largestUnit, smallestUnit, roundingInc, roundingMode, relativeOps) {
@@ -38828,8 +38831,8 @@ function nudgeZonedTimeDuration(sign, durationFields, _endEpochNano, _largestUni
     ...durationFields,
     ...durationTimeFieldDefaults
   };
-  const dayEpochNano0 = relativeOps.X(dateDurationFields);
-  const dayEpochNano1 = relativeOps.X({
+  const dayEpochNano0 = relativeOps.V(dateDurationFields);
+  const dayEpochNano1 = relativeOps.V({
     ...dateDurationFields,
     days: dateDurationFields.days + sign
   });
@@ -38921,7 +38924,7 @@ function getMatchingInstantFor(timeZone, isoDateTime, offsetNano, offsetDisambig
   if (hasZ || void 0 !== offsetNano && 1 === offsetDisambig) {
     return isoDateTimeAndOffsetToEpochNano(isoDateTime, offsetNano || 0);
   }
-  const possibleEpochNanos = timeZone.O(isoDateTime);
+  const possibleEpochNanos = timeZone.N(isoDateTime);
   if (void 0 !== offsetNano && 3 !== offsetDisambig) {
     checkIsoDateInBounds(isoDateTime, 0);
     const matchingEpochNano = ((possibleEpochNanos, isoDateTime, offsetNano, fuzzy) => {
@@ -38942,7 +38945,7 @@ function getMatchingInstantFor(timeZone, isoDateTime, offsetNano, offsetDisambig
   return getSingleInstantFor(timeZone, isoDateTime, epochDisambig, possibleEpochNanos);
 }
 
-function getSingleInstantFor(timeZone, isoDateTime, disambig = 0, possibleEpochNanos = timeZone.O(isoDateTime)) {
+function getSingleInstantFor(timeZone, isoDateTime, disambig = 0, possibleEpochNanos = timeZone.N(isoDateTime)) {
   if (1 === possibleEpochNanos.length) {
     return possibleEpochNanos[0];
   }
@@ -38956,11 +38959,11 @@ function getSingleInstantFor(timeZone, isoDateTime, disambig = 0, possibleEpochN
     gapNano))(timeZone.B(zonedEpochNano + bigNanoInUtcDay) - startOffsetNano);
   })(timeZone, zonedEpochNano);
   const shiftedIsoDateTime = epochNanoToIsoDateTime(zonedEpochNano + BigInt(gapNano * (2 === disambig ? -1 : 1)));
-  return (possibleEpochNanos = timeZone.O(shiftedIsoDateTime))[2 === disambig ? 0 : possibleEpochNanos.length - 1];
+  return (possibleEpochNanos = timeZone.N(shiftedIsoDateTime))[2 === disambig ? 0 : possibleEpochNanos.length - 1];
 }
 
 function getStartOfDayInstantFor(timeZone, isoDateTime) {
-  const possibleEpochNanos = timeZone.O(isoDateTime);
+  const possibleEpochNanos = timeZone.N(isoDateTime);
   if (possibleEpochNanos.length) {
     return possibleEpochNanos[0];
   }
@@ -38969,7 +38972,8 @@ function getStartOfDayInstantFor(timeZone, isoDateTime) {
 }
 
 function moveYearMonth(calendar, isoDate, durationSlots, overflow = 0) {
-  computeDurationSign(durationSlots) && clampEntity("unit", getMaxDurationUnit(durationSlots), 8, 9, 1, durationFieldNamesAsc);
+  const subMonthUnit = getMaxDurationUnit(durationSlots, 7);
+  durationSlots[durationFieldNamesAsc[subMonthUnit]] && clampEntity("unit", subMonthUnit, 8, 9, 1, durationFieldNamesAsc);
   const first = checkIsoDateInBounds(moveToStartOfMonth(calendar, isoDate));
   return moveToStartOfMonth(calendar, moveDate(calendar, first, durationSlots, overflow));
 }
@@ -39046,8 +39050,7 @@ function internal_moveDateByCalendarUnits(calendar, isoDate, years, months, over
   let {year: year, month: month, day: day} = dateParts;
   if (years) {
     const [monthCodeNumber, isLeapMonth] = computeCalendarMonthCodeParts(calendar, year, month);
-    year += years, month = resolveMonthInMovedYear(calendar, monthCodeNumber, isLeapMonth, calendar ? calendar.p(year) : void 0, overflow), 
-    month = clampEntity("month", month, 1, computeCalendarMonthsInYearForYear(calendar, year), overflow);
+    year += years, month = clampEntity("month", resolveMonthInMovedYear(calendar, year, monthCodeNumber, isLeapMonth, overflow), 1, computeCalendarMonthsInYearForYear(calendar, year), overflow);
   }
   if (months) {
     const yearMonthParts = addCalendarMonths(calendar, year, month, months);
@@ -39058,10 +39061,11 @@ function internal_moveDateByCalendarUnits(calendar, isoDate, years, months, over
 }
 
 function addCalendarMonths(calendar, year, month, monthDelta) {
-  return calendar ? calendar.ae(year, month, monthDelta) : addIsoMonths(year, month, monthDelta);
+  return calendar ? calendar.ne(year, month, monthDelta) : addIsoMonths(year, month, monthDelta);
 }
 
-function resolveMonthInMovedYear(calendar, monthCodeNumber, isLeapMonth, targetLeapMonth, overflow) {
+function resolveMonthInMovedYear(calendar, year, monthCodeNumber, isLeapMonth, overflow) {
+  const targetLeapMonth = calendar ? calendar.q(year) : void 0;
   if (isLeapMonth) {
     const leapMonthMeta = calendar ? calendar.l : void 0;
     if (void 0 !== targetLeapMonth && (leapMonthMeta < 0 || targetLeapMonth === monthCodeNumber + 1)) {
@@ -39090,12 +39094,15 @@ function moveDateByDays(isoDate, days) {
 }
 
 function internal_getCommonCalendar(a, b) {
-  return getCalendarSlotId(a) !== getCalendarSlotId(b) && throwRangeError("Mismatching Calendars"), 
-  a;
+  return checkCalendarIdsMatch(getCalendarSlotId(a), getCalendarSlotId(b)), a;
+}
+
+function checkCalendarIdsMatch(calendarId0, calendarId1) {
+  calendarId0 !== calendarId1 && throwRangeError(((calendarId0, calendarId1) => `Mismatching calendars: ${calendarId0} and ${calendarId1}`)(calendarId0, calendarId1));
 }
 
 function internal_getCommonTimeZone(a, b) {
-  return a.m !== b.m && throwRangeError("Mismatching TimeZones"), 
+  return a.m !== b.m && throwRangeError(`Mismatching time zones: ${a.id} and ${b.id}`), 
   a;
 }
 
@@ -39127,8 +39134,8 @@ function diffDateTimesRounded(calendar, startIsoDateTime, endIsoDateTime, larges
     let durationFields;
     return durationFields = diffDateTimesBig(calendar, startIsoDateTime, endIsoDateTime, sign, largestUnit), 
     durationFields = roundRelativeDuration(durationFields, endEpochNano, largestUnit, smallestUnit, roundingInc, roundingMode, ((calendar, origin) => ({
-      ne: internal_isoDateTimeToEpochNano(origin),
-      X: duration => internal_isoDateTimeToEpochNano(combineDateAndTime(moveDate(calendar, origin, duration), origin))
+      re: internal_isoDateTimeToEpochNano(origin),
+      V: duration => internal_isoDateTimeToEpochNano(combineDateAndTime(moveDate(calendar, origin, duration), origin))
     }))(calendar, startIsoDateTime)), durationFields;
   })(calendar, startIsoDateTime, endIsoDateTime, largestUnit, smallestUnit, roundingInc, roundingMode);
 }
@@ -39244,61 +39251,30 @@ function internal_diffCalendarDates(calendar, startIsoDate, endIsoDate, largestU
       };
     })(7 === largestUnit, startIsoDate, endIsoDate);
   }
-  const yearMonthDayStart = computeCalendarDateFields(calendar, startIsoDate);
-  const yearMonthDayEnd = computeCalendarDateFields(calendar, endIsoDate);
-  if (8 === largestUnit) {
-    const {year: year0, month: month0, day: day0} = yearMonthDayStart;
-    const {year: year1, month: month1, day: day1} = yearMonthDayEnd;
-    const sign = Math.sign(compareNumbers(year1, year0) || compareNumbers(month1, month0) || countIsoDays(startIsoDate, endIsoDate));
-    let months = 0;
-    let days = 0;
-    if (sign) {
-      months = calendar ? calendar.ee(year0, month0, year1, month1) : diffIsoMonthSlots(year0, month0, year1, month1);
-      let anchorIsoDate = internal_moveDateByCalendarUnits(calendar, startIsoDate, 0, months, 0);
-      sign * compareNumbers(day0, day1) > 0 && (months -= sign, anchorIsoDate = internal_moveDateByCalendarUnits(calendar, startIsoDate, 0, months, 0)), 
-      days = countIsoDays(anchorIsoDate, endIsoDate);
-    }
-    return {
-      ...durationFieldDefaults,
-      months: months,
-      days: days
-    };
-  }
-  const {year: year0, month: month0, day: day0} = yearMonthDayStart;
-  let {year: year1, month: month1, day: day1} = yearMonthDayEnd;
-  let yearDiff = year1 - year0;
-  let monthDiff = month1 - month0;
-  let dayDiff = day1 - day0;
-  if (yearDiff || monthDiff) {
-    const sign = Math.sign(yearDiff || monthDiff);
-    let daysInMonth1 = computeCalendarDaysInMonthForYearMonth(calendar, year1, month1);
-    let dayCorrect = 0;
-    if (Math.sign(day1 - day0) === -sign) {
-      const origDaysInMonth1 = daysInMonth1;
-      const yearMonthParts = addCalendarMonths(calendar, year1, month1, -sign);
-      ({year: year1, month: month1} = yearMonthParts), yearDiff = year1 - year0, monthDiff = month1 - month0, 
-      daysInMonth1 = computeCalendarDaysInMonthForYearMonth(calendar, year1, month1), 
-      dayCorrect = sign < 0 ? -origDaysInMonth1 : daysInMonth1;
-    }
-    if (dayDiff = day1 - Math.min(day0, daysInMonth1) + dayCorrect, yearDiff) {
+  const sign = compareIsoDates(endIsoDate, startIsoDate);
+  let years = 0;
+  let months = 0;
+  let days = 0;
+  if (sign) {
+    const {year: year0, month: month0, day: day0} = computeCalendarDateFields(calendar, startIsoDate);
+    const {year: year1, month: month1, day: day1} = computeCalendarDateFields(calendar, endIsoDate);
+    const dayOrder = compareNumbers(day0, day1);
+    let movedMonth = month0;
+    if (9 === largestUnit && (years = year1 - year0)) {
       const [monthCodeNumber0, isLeapMonth0] = computeCalendarMonthCodeParts(calendar, year0, month0);
       const [monthCodeNumber1, isLeapMonth1] = computeCalendarMonthCodeParts(calendar, year1, month1);
-      const leapMonthMeta = calendar ? calendar.l : void 0;
-      if (monthDiff = void 0 !== leapMonthMeta && isLeapMonth0 && !isLeapMonth1 && (leapMonthMeta < 0 ? sign > 0 && monthCodeNumber1 === -leapMonthMeta : sign < 0 && monthCodeNumber1 === monthCodeNumber0) ? 0 : monthCodeNumber1 - monthCodeNumber0 || Number(isLeapMonth1) - Number(isLeapMonth0), 
-      Math.sign(monthDiff) === -sign) {
-        const monthCorrect = sign < 0 && -computeCalendarMonthsInYearForYear(calendar, year1);
-        year1 -= sign, yearDiff = year1 - year0, monthDiff = month1 - resolveMonthInMovedYear(calendar, monthCodeNumber0, isLeapMonth0, calendar ? calendar.p(year1) : void 0, 0) + (monthCorrect || computeCalendarMonthsInYearForYear(calendar, year1));
-      } else if (calendar) {
-        const month0Projected = resolveMonthInMovedYear(calendar, monthCodeNumber0, isLeapMonth0, calendar.p(year1), 0);
-        monthDiff = calendar.ee(year1, month0Projected, year1, month1);
-      }
+      movedMonth = resolveMonthInMovedYear(calendar, year1, monthCodeNumber0, isLeapMonth0, 0), 
+      (sign * (compareNumbers(2 * monthCodeNumber0 + Number(isLeapMonth0), 2 * monthCodeNumber1 + Number(isLeapMonth1)) || dayOrder) > 0 || sign * (compareNumbers(movedMonth, month1) || dayOrder) > 0) && (years -= sign, 
+      movedMonth = resolveMonthInMovedYear(calendar, year0 + years, monthCodeNumber0, isLeapMonth0, 0));
     }
+    months = (calendar ? calendar.he(year0 + years, movedMonth, year1, month1) : diffIsoMonthSlots(year0 + years, movedMonth, year1, month1)) - (sign * dayOrder > 0 ? sign : 0), 
+    days = countIsoDays(years || months ? internal_moveDateByCalendarUnits(calendar, startIsoDate, years, months, 0) : startIsoDate, endIsoDate);
   }
   return {
     ...durationFieldDefaults,
-    years: yearDiff,
-    months: monthDiff,
-    days: dayDiff
+    years: years,
+    months: months,
+    days: days
   };
 }
 
@@ -39323,26 +39299,30 @@ function spanRelativeDuration(relativeToSlots, durationFields, largestUnit) {
   })(relativeToSlots, durationFields, largestUnit);
 }
 
-function moveRelativeEndpointToEpochNano(relativeToSlots, durationFields) {
-  return isZonedEpochSlots(relativeToSlots) ? moveZonedEpochSlots(relativeToSlots, durationFields).epochNanoseconds : internal_isoDateTimeToEpochNano(moveDateTime(relativeToSlots.calendar, combineDateAndTime(relativeToSlots, timeFieldDefaults), durationFields));
+function countDateDurationDays(relativeToSlots, durationFields) {
+  return durationFields.days + isoDateToEpochDays(moveDate(relativeToSlots.calendar, relativeToSlots, {
+    ...durationFields,
+    ...durationTimeFieldDefaults,
+    days: 0
+  })) - isoDateToEpochDays(relativeToSlots);
 }
 
 function moveRelativeMarkerToEpochNano(relativeOps, dateDuration) {
-  return durationHasDateParts(dateDuration) ? relativeOps.X(dateDuration) : relativeOps.ne;
+  return durationHasDateParts(dateDuration) ? relativeOps.V(dateDuration) : relativeOps.re;
 }
 
 function internal_createZonedRelativeOps(calendar, timeZone, slots) {
   const origin = zonedEpochSlotsToIso(slots);
   return {
-    ne: slots.epochNanoseconds,
-    X: duration => getSingleInstantFor(timeZone, combineDateAndTime(moveDate(calendar, origin, duration), origin))
+    re: slots.epochNanoseconds,
+    V: duration => getSingleInstantFor(timeZone, combineDateAndTime(moveDate(calendar, origin, duration), origin))
   };
 }
 
 function internal_createDateRelativeOps(calendar, origin) {
   return {
-    ne: internal_isoDateToEpochNano(origin),
-    X: duration => internal_isoDateToEpochNano(moveDate(calendar, origin, duration))
+    re: internal_isoDateToEpochNano(origin),
+    V: duration => internal_isoDateToEpochNano(moveDate(calendar, origin, duration))
   };
 }
 
@@ -39393,21 +39373,15 @@ function roundDuration(refineRelativeTo, slots, options) {
     [ largestUnit, smallestUnit, roundingInc, roundingMode, relativeToInternals ];
   })(options, durationLargestUnit, refineRelativeTo);
   if (!relativeToSlots && Math.max(durationLargestUnit, largestUnit) <= 6) {
-    return createDurationSlots(validateDurationFields(((durationFields, largestUnit, smallestUnit, roundingInc, roundingMode) => {
-      const roundedBigNano = roundBigNanoToInc(durationDayTimeToBigNano(durationFields), computeBigNanoInc(smallestUnit, roundingInc), roundingMode);
-      return {
-        ...durationFieldDefaults,
-        ...nanoToDurationDayTimeFields(roundedBigNano, largestUnit)
-      };
-    })(slots, largestUnit, smallestUnit, roundingInc, roundingMode)));
+    return createDurationSlots(validateDurationFields(roundDayTimeDuration(slots, largestUnit, smallestUnit, roundingInc, roundingMode)));
   }
   relativeToSlots || throwRangeError("Missing relativeTo");
   const isZoned = isZonedEpochSlots(relativeToSlots);
   if (!slots.sign && (!isZoned || largestUnit < 6)) {
     return slots;
   }
-  const [balancedDuration, endEpochNano, relativeOps] = spanRelativeDuration(relativeToSlots, slots, largestUnit);
-  return createDurationSlots(roundRelativeDuration(balancedDuration, endEpochNano, largestUnit, smallestUnit, roundingInc, roundingMode, relativeOps, isZoned));
+  const [balancedDuration, endEpochNano, relativeOps] = spanRelativeDuration(relativeToSlots, slots, Math.max(largestUnit, 3));
+  return createDurationSlots(largestUnit < 3 ? roundDayTimeDuration(balancedDuration, largestUnit, smallestUnit, roundingInc, roundingMode) : roundRelativeDuration(balancedDuration, endEpochNano, largestUnit, smallestUnit, roundingInc, roundingMode, relativeOps, isZoned));
 }
 
 function absDuration(slots) {
@@ -39440,8 +39414,12 @@ function validateDurationFields(fields) {
   for (const calendarUnit of durationCalendarFieldNamesAsc) {
     validateDurationCalendarUnit(calendarUnit, fields[calendarUnit]);
   }
+  return validateDurationDayTime(fields), fields;
+}
+
+function validateDurationDayTime(fields) {
   const bigNano = durationDayTimeToBigNano(fields);
-  return validateDurationTimeUnit(Number(bigNano / bigNanoInSec)), fields;
+  return validateDurationTimeUnit(Number(bigNano / bigNanoInSec)), bigNano;
 }
 
 function validateDurationCalendarUnit(unit, value) {
@@ -39482,8 +39460,7 @@ function durationHasDateParts(fields) {
   return Boolean(computeDurationSign(fields, durationDateFieldNamesAsc));
 }
 
-function getMaxDurationUnit(fields) {
-  let unit = 9;
+function getMaxDurationUnit(fields, unit = 9) {
   for (;unit > 0 && !fields[durationFieldNamesAsc[unit]]; unit--) {}
   return unit;
 }
@@ -39495,8 +39472,24 @@ function compareZonedEpochSlots(zonedEpochSlots0, zonedEpochSlots1) {
 function compareDurations(refineRelativeTo, durationSlots0, durationSlots1, options) {
   const relativeToSlots = refineRelativeTo(normalizeOptions(options).relativeTo);
   const maxUnit = Math.max(getMaxDurationUnit(durationSlots0), getMaxDurationUnit(durationSlots1));
-  return allPropsEqual(durationFieldNamesAsc, durationSlots0, durationSlots1) ? 0 : isUniformUnit(maxUnit, relativeToSlots && isZonedEpochSlots(relativeToSlots)) ? compareBigInts(durationDayTimeToBigNano(durationSlots0), durationDayTimeToBigNano(durationSlots1)) : (relativeToSlots || throwRangeError("Missing relativeTo"), 
-  compareBigInts(moveRelativeEndpointToEpochNano(relativeToSlots, durationSlots0), moveRelativeEndpointToEpochNano(relativeToSlots, durationSlots1)));
+  if (allPropsEqual(durationFieldNamesAsc, durationSlots0, durationSlots1)) {
+    return 0;
+  }
+  if (isUniformUnit(maxUnit, relativeToSlots && isZonedEpochSlots(relativeToSlots))) {
+    return compareBigInts(durationDayTimeToBigNano(durationSlots0), durationDayTimeToBigNano(durationSlots1));
+  }
+  if (relativeToSlots || throwRangeError("Missing relativeTo"), isZonedEpochSlots(relativeToSlots)) {
+    return compareBigInts(moveZonedEpochSlots(relativeToSlots, durationSlots0).epochNanoseconds, moveZonedEpochSlots(relativeToSlots, durationSlots1).epochNanoseconds);
+  }
+  const days0 = countDateDurationDays(relativeToSlots, durationSlots0);
+  const days1 = countDateDurationDays(relativeToSlots, durationSlots1);
+  return compareBigInts(validateDurationDayTime({
+    ...durationSlots0,
+    days: days0
+  }), validateDurationDayTime({
+    ...durationSlots1,
+    days: days1
+  }));
 }
 
 function compareIsoDateTimeFields(isoDateTime0, isoDateTime1) {
@@ -39558,7 +39551,7 @@ function resolveCalendarYear(fields, calendar) {
     const normalizedEra = normalizeEraName(era);
     const eraOrigin = eraOrigins[normalizedEra];
     void 0 === eraOrigin && throwRangeError((era => `Invalid era: ${era}`)(era));
-    const yearByEra = exoticCalendar?._ ? exoticCalendar._(eraYear, normalizedEra, eraOrigin) : eraYearToYear(eraYear, eraOrigin);
+    const yearByEra = exoticCalendar?.$ ? exoticCalendar.$(eraYear, normalizedEra, eraOrigin) : eraYearToYear(eraYear, eraOrigin);
     void 0 !== year && year !== yearByEra && throwRangeError("Mismatching year/eraYear"), 
     year = yearByEra;
   } else {
@@ -39571,7 +39564,7 @@ function resolveCalendarMonth(fields, calendar, year, monthCodeParts, overflow) 
   let {month: month, monthCode: monthCode} = fields;
   if (void 0 !== monthCode) {
     const monthByCode = ((calendar, monthCode, year, overflow, monthCodeParts = parseMonthCode(monthCode)) => {
-      const leapMonth = calendar ? calendar.p(year) : void 0;
+      const leapMonth = calendar ? calendar.q(year) : void 0;
       const [monthCodeNumber, wantsLeapMonth] = monthCodeParts;
       let month = monthCodeNumberToMonth(monthCodeNumber, wantsLeapMonth, leapMonth);
       if (wantsLeapMonth) {
@@ -39716,11 +39709,11 @@ function createMonthDayFromRefinedFields(fields, calendar, year, monthCodeParts,
     day = resolveCalendarDay(fields, calendar, yearMaybe, month, overflow), [monthCodeNumber, isLeapMonth] = computeCalendarMonthCodeParts(calendar, yearMaybe, month);
   } else {
     void 0 === fields.monthCode && throwTypeError("Missing month/monthCode"), [monthCodeNumber, isLeapMonth] = monthCodeParts;
-    const referenceYear = calendar ? calendar.re : 1972;
+    const referenceYear = calendar ? calendar.te : 1972;
     if (void 0 !== referenceYear) {
       day = resolveCalendarDay(fields, calendar, referenceYear, resolveCalendarMonth(fields, calendar, referenceYear, monthCodeParts, overflow), overflow);
     } else {
-      const constrainedDay = 0 === overflow && calendar ? calendar.ge?.(monthCodeNumber, isLeapMonth, fields.day) : void 0;
+      const constrainedDay = 0 === overflow && calendar ? calendar.fe?.(monthCodeNumber, isLeapMonth, fields.day) : void 0;
       day = void 0 !== constrainedDay ? constrainedDay : fields.day;
     }
   }
@@ -39738,8 +39731,8 @@ function createMonthDayFromCalendarParts(calendar, year, month, day) {
 
 function createMonthDayFromMonthCodeParts(calendar, monthCodeNumber, isLeapMonthArg, day, requestedDay, overflow) {
   let isLeapMonth = isLeapMonthArg;
-  isLeapMonth && ((calendar && calendar.U?.[monthCodeNumber]) ?? 1 / 0) < requestedDay && (1 === overflow && throwRangeError(invalidLeapMonth), 
-  isLeapMonth = 0, day = internal_constrainToRange(requestedDay, 1, (calendar && calendar.R) ?? 1 / 0));
+  isLeapMonth && ((calendar && calendar.R?.[monthCodeNumber]) ?? 1 / 0) < requestedDay && (1 === overflow && throwRangeError(invalidLeapMonth), 
+  isLeapMonth = 0, day = internal_constrainToRange(requestedDay, 1, (calendar && calendar.O) ?? 1 / 0));
   let res = calendar ? calendar.u(monthCodeNumber, Boolean(isLeapMonth), day) : computeIsoYearMonthFieldsForMonthDay(monthCodeNumber, Boolean(isLeapMonth));
   for (;!res && 0 === overflow && day > 1; ) {
     day--, res = calendar ? calendar.u(monthCodeNumber, Boolean(isLeapMonth), day) : computeIsoYearMonthFieldsForMonthDay(monthCodeNumber, Boolean(isLeapMonth));
@@ -40029,7 +40022,7 @@ const resolveTimeZoneRecord = /*@__PURE__*/ memoize(rawId => {
     if (void 0 !== offsetNano) {
       return {
         id: formatOffsetNano(offsetNano),
-        Z: offsetNano,
+        X: offsetNano,
         m: offsetNano
       };
     }
@@ -40053,9 +40046,9 @@ const queryNamedTimeZoneRecord = /*@__PURE__*/ memoize(normId => {
       m: normId
     };
   }
-  const format = (upperNormId = normId.toUpperCase(), new RawDateTimeFormat("en-u-hc-h23", {
+  const format = (normId => new RawDateTimeFormat("en-u-hc-h23", {
     calendar: "iso8601",
-    timeZone: upperNormId,
+    timeZone: normId,
     era: "short",
     year: "numeric",
     month: "numeric",
@@ -40063,8 +40056,7 @@ const queryNamedTimeZoneRecord = /*@__PURE__*/ memoize(normId => {
     hour: "numeric",
     minute: "numeric",
     second: "numeric"
-  }));
-  var upperNormId;
+  }))(normId);
   return {
     kind: "named",
     id: normId,
@@ -40078,24 +40070,24 @@ function queryTimeZone(rawTimeZoneId) {
   return queryTimeZoneRecord(record.id, record);
 }
 
-const queryTimeZoneRecord = /*@__PURE__*/ memoize((normTimeZoneId, record) => "named" === record.kind ? new IntlTimeZone(normTimeZoneId, record.m, record.format) : new FixedTimeZone(normTimeZoneId, record.m, "fixed" === record.kind ? record.Z : 0));
+const queryTimeZoneRecord = /*@__PURE__*/ memoize((normTimeZoneId, record) => "named" === record.kind ? new IntlTimeZone(normTimeZoneId, record.m, record.format) : new FixedTimeZone(normTimeZoneId, record.m, "fixed" === record.kind ? record.X : 0));
 
 class FixedTimeZone {
   constructor(id, compareKey, offsetNano) {
-    this.id = id, this.m = compareKey, this.Z = offsetNano;
+    this.id = id, this.m = compareKey, this.X = offsetNano;
   }
   B() {
-    return this.Z;
+    return this.X;
   }
-  O(isoDateTime) {
-    return [ isoDateTimeAndOffsetToEpochNano(isoDateTime, this.Z) ];
+  N(isoDateTime) {
+    return [ isoDateTimeAndOffsetToEpochNano(isoDateTime, this.X) ];
   }
   C() {}
 }
 
 class IntlTimeZone {
   constructor(id, compareKey, format) {
-    this.id = id, this.m = compareKey, this.me = ((computeOffsetSec, periodDays) => {
+    this.id = id, this.m = compareKey, this.oe = ((computeOffsetSec, periodDays) => {
       const getSample = memoize(computeOffsetSec);
       const getSplit = memoize(createSplitTuple);
       const periodSec = 86400 * periodDays;
@@ -40177,16 +40169,16 @@ class IntlTimeZone {
     })(id));
   }
   B(epochNano) {
-    return this.me.ze((epochNano => epochNanoToSecMod(epochNano)[0])(epochNano)) * internal_nanoInSec;
+    return this.oe.ze((epochNano => epochNanoToSecMod(epochNano)[0])(epochNano)) * internal_nanoInSec;
   }
-  O(isoDateTime) {
+  N(isoDateTime) {
     const zonedEpochSec = 86400 * isoDateToEpochDays(isoDateTime) + timeFieldsToSec(isoDateTime);
     const subsecNano = timeFieldsToSubsecNano(isoDateTime);
-    return this.me.Ae(zonedEpochSec).map(epochSec => checkEpochNanoInBounds(BigInt(epochSec) * bigNanoInSec + BigInt(subsecNano)));
+    return this.oe.Ae(zonedEpochSec).map(epochSec => checkEpochNanoInBounds(BigInt(epochSec) * bigNanoInSec + BigInt(subsecNano)));
   }
   C(epochNano, direction) {
     const [epochSec, subsecNano] = epochNanoToSecMod(epochNano);
-    const resEpochSec = this.me.C(epochSec + (direction > 0 || subsecNano ? 1 : 0), direction);
+    const resEpochSec = this.oe.C(epochSec + (direction > 0 || subsecNano ? 1 : 0), direction);
     if (void 0 !== resEpochSec) {
       return BigInt(resEpochSec) * bigNanoInSec;
     }
@@ -40328,7 +40320,7 @@ function parsePlainMonthDay(s, resolveCalendar) {
 
 function parsePlainTime(s) {
   const organized = parseDateTimeLike(s = requireString(s)) || parseTimeOnly(s);
-  return (!organized || !organized.qe || organized.I || parseYearMonthOnly(s) || parseMonthDayOnly(s)) && throwFailedParse(s), 
+  return (!organized || !organized.se || organized.I || parseYearMonthOnly(s) || parseMonthDayOnly(s)) && throwFailedParse(s), 
   createTimeSlots(organized);
 }
 
@@ -40367,10 +40359,10 @@ function parsePlainDateLike(s) {
 function finalizeZonedDateTime(organized, resolveCalendar, options) {
   const timeZone = queryTimeZone(resolveTimeZoneId(organized.timeZoneId));
   let epochNano;
-  if (organized.qe) {
+  if (organized.se) {
     const offsetNano = organized.offset ? parseOffsetNano(organized.offset) : void 0;
     const [, offsetDisambig, epochDisambig] = refineZonedFieldOptions(options);
-    epochNano = getMatchingInstantFor(timeZone, organized, offsetNano, offsetDisambig, epochDisambig, !(timeZone.Z || void 0 === organized.offset || (offset = organized.offset, 
+    epochNano = getMatchingInstantFor(timeZone, organized, offsetNano, offsetDisambig, epochDisambig, !(timeZone.X || void 0 === organized.offset || (offset = organized.offset, 
     offset.length > 6)), organized.I);
   } else {
     refineZonedFieldOptions(options), epochNano = getStartOfDayInstantFor(timeZone, organized);
@@ -40415,7 +40407,7 @@ function parseDateTimeLike(s) {
     minute: parseInt0(parts[7]),
     second: Math.min(parseInt0(parts[8]), 59),
     ...organizeAnnotationParts(parts[18], parts[19]),
-    qe: !!parts[5],
+    se: !!parts[5],
     I: !!parts[10],
     offset: parts[11]
   }))(parts);
@@ -40607,7 +40599,7 @@ function totalDuration(refineRelativeTo, slots, options) {
   if (relativeToSlots || throwRangeError("Missing relativeTo"), !slots.sign && (!isZoned || totalUnit < 6)) {
     return 0;
   }
-  const [balancedDuration, endEpochNano, relativeOps] = spanRelativeDuration(relativeToSlots, slots, totalUnit);
+  const [balancedDuration, endEpochNano, relativeOps] = spanRelativeDuration(relativeToSlots, slots, Math.max(totalUnit, 3));
   return isUniformUnit(totalUnit, isZoned) ? totalDayTimeDuration(balancedDuration, totalUnit) : ((durationFields, endEpochNano, totalUnit, relativeOps) => {
     const fieldName = durationFieldNamesAsc[totalUnit];
     const baseDurationFields = clearDurationFields(totalUnit, durationFields);
@@ -40617,7 +40609,7 @@ function totalDuration(refineRelativeTo, slots, options) {
 }
 
 function totalDayTimeDuration(durationFields, totalUnit) {
-  return divideBigNanoToExactNumber(durationDayTimeToBigNano(durationFields), unitNanoMap[totalUnit]);
+  return divideNanoToNumber(durationDayTimeToBigNano(durationFields), BigInt(unitNanoMap[totalUnit]));
 }
 
 function instantToZonedDateTime(instantSlots, timeZone, calendar) {
@@ -40698,8 +40690,7 @@ function applyZonedFormatTimeZone(options, timeZoneId) {
 }
 
 function checkResolvedCalendarCompatible(format, slots, strictCalendarCheck) {
-  const resolvedCalendarId = format.resolvedOptions().calendar;
-  !strictCalendarCheck && slots.calendar === isoCalendarImpl || getCalendarSlotId(slots.calendar) === resolvedCalendarId || throwRangeError("Mismatching Calendars");
+  (strictCalendarCheck || slots.calendar !== isoCalendarImpl) && checkCalendarIdsMatch(getCalendarSlotId(slots.calendar), format.resolvedOptions().calendar);
 }
 
 function createOptionsTransformer(shapeFieldNames, invalidShapeFieldNames, ignoredFieldNames, defaultShapeFields, dateStyleReplacementFields) {
@@ -40861,7 +40852,7 @@ function createDateTimeFormatShell(createArgsProvider, transformOptions = identi
       const resolvedOptions = baseFormat.resolvedOptions();
       const copiedOptions = pluckProps(observedOptionNames, resolvedOptions);
       internalsMap.set(this, {
-        $: createArgsProvider({
+        Z: createArgsProvider({
           t: baseFormat,
           Ce: resolvedOptions.locale,
           F: copiedOptions,
@@ -40873,12 +40864,12 @@ function createDateTimeFormatShell(createArgsProvider, transformOptions = identi
     get format() {
       const internals = getInternals(this);
       return internals.we || (internals.we = record => {
-        const [format, ...rest] = internals.$.A(record);
+        const [format, ...rest] = internals.Z.A(record);
         return format.format(...rest);
       });
     }
     formatToParts(record) {
-      const {$: argsProvider} = getInternals(this);
+      const {Z: argsProvider} = getInternals(this);
       const [format, ...rest] = argsProvider.A(record);
       return format.formatToParts(...rest);
     }
@@ -40892,12 +40883,12 @@ function createDateTimeFormatShell(createArgsProvider, transformOptions = identi
   }
   RawDateTimeFormat.prototype.formatRange && Object.defineProperties(prototype, internal_createPropDescriptors({
     formatRange(record0, record1) {
-      const {$: argsProvider} = getInternals(this);
+      const {Z: argsProvider} = getInternals(this);
       const [format, epochMilli0, epochMilli1] = argsProvider.v(record0, record1);
       return format.formatRange(epochMilli0, epochMilli1);
     },
     formatRangeToParts(record0, record1) {
-      const {$: argsProvider} = getInternals(this);
+      const {Z: argsProvider} = getInternals(this);
       const [format, epochMilli0, epochMilli1] = argsProvider.v(record0, record1);
       return format.formatRangeToParts(epochMilli0, epochMilli1);
     }
@@ -40911,7 +40902,7 @@ function createDateTimeFormatShell(createArgsProvider, transformOptions = identi
 function internal_countEpochNanoUnit(start, end, unit, [roundingInc, roundingMode]) {
   let diffNano = end - start;
   return void 0 !== roundingMode && (diffNano = roundBigNanoToInc(diffNano, computeBigNanoInc(unit, roundingInc), roundingMode)), 
-  divideBigNanoToExactNumber(diffNano, unitNanoMap[unit]);
+  divideNanoToNumber(diffNano, BigInt(unitNanoMap[unit]));
 }
 
 function internal_countDateTimeUnit(start, end, unit, rounding) {
@@ -40921,7 +40912,7 @@ function internal_countDateTimeUnit(start, end, unit, rounding) {
 function internal_countTimeUnit(start, end, unit, [roundingInc, roundingMode]) {
   let diffNano = internal_timeFieldsToNano(end) - internal_timeFieldsToNano(start);
   return void 0 !== roundingMode && (diffNano = roundNumberToInc(diffNano, computeNanoInc(unit, roundingInc), roundingMode)), 
-  divideBigNanoToExactNumber(BigInt(diffNano), unitNanoMap[unit]);
+  (diffNano || 0) / unitNanoMap[unit];
 }
 
 function internal_countEpochNanoDays(startEpochNano, endEpochNano, originTimeNano, [roundingInc, roundingMode]) {
@@ -40932,7 +40923,7 @@ function internal_countEpochNanoDays(startEpochNano, endEpochNano, originTimeNan
     const originTimeBigNano = BigInt(originTimeNano);
     checkIsoDateTimeEpochNanoInBounds(startEpochNano - originTimeBigNano), checkIsoDateTimeEpochNanoInBounds(endEpochNano - originTimeBigNano);
   }
-  return divideBigNanoToExactNumber(diffNano, unitNanoMap[6]);
+  return divideNanoToNumber(diffNano, bigNanoInUtcDay);
 }
 
 function internal_countYearMonthUnit(calendar, isoDate0, isoDate1, unit, rounding) {
@@ -40940,20 +40931,20 @@ function internal_countYearMonthUnit(calendar, isoDate0, isoDate1, unit, roundin
   const end = moveToStartOfMonth(calendar, isoDate1);
   return compareIsoDates(start, end) ? (checkIsoDateInBounds(start), checkIsoDateInBounds(end), 
   internal_countRelativeUnit(unit, {
-    he: () => internal_diffCalendarDates(calendar, start, end, unit),
+    ge: () => internal_diffCalendarDates(calendar, start, end, unit),
     le: internal_createDateRelativeOps(calendar, start),
     ie: internal_isoDateToEpochNano(end)
   }, rounding, 0, 8 === unit)) : 0;
 }
 
 function internal_countRelativeUnit(unit, relativeUnitDiff, [roundingInc, roundingMode], isZoned, isPrecisionUnit) {
-  const {he: diffExact, le: relativeOps} = relativeUnitDiff;
+  const {ge: diffExact, le: relativeOps} = relativeUnitDiff;
   const durationFields = diffExact();
   let {ie: endEpochNano} = relativeUnitDiff;
   return computeDurationSign(durationFields) ? void 0 !== roundingMode ? isPrecisionUnit && 1 === roundingInc ? durationFields[durationFieldNamesAsc[unit]] : resolveDurationUnit(unit, durationFields, endEpochNano, relativeOps, roundingInc, roundingMode) : (isZoned ? endEpochNano = checkEpochNanoInBounds(moveRelativeMarkerToEpochNano(relativeOps, {
     ...durationFields,
     ...durationTimeFieldDefaults
-  }) + durationTimeToBigNano(durationFields)) : (checkIsoDateTimeEpochNanoInBounds(relativeOps.ne), 
+  }) + durationTimeToBigNano(durationFields)) : (checkIsoDateTimeEpochNanoInBounds(relativeOps.re), 
   checkIsoDateTimeEpochNanoInBounds(endEpochNano)), resolveDurationUnit(unit, durationFields, endEpochNano, relativeOps, 1, void 0)) : 0;
 }
 
@@ -41385,7 +41376,7 @@ function diffZonedCalendarUnit(unit, slots0, slots1, options) {
   const rounding = refineUnitDiffOptions(unit, options);
   const timeZone = getCommonTimeZone(slots0.timeZone, slots1.timeZone);
   return slots0.epochNanoseconds === slots1.epochNanoseconds ? 0 : countRelativeUnit(unit, {
-    he: () => diffZonedEpochsExact(timeZone, calendar, slots0, slots1, unit),
+    ge: () => diffZonedEpochsExact(timeZone, calendar, slots0, slots1, unit),
     le: createZonedRelativeOps(calendar, timeZone, slots0),
     ie: slots1.epochNanoseconds
   }, rounding, 1);
@@ -41435,7 +41426,7 @@ function diffYearMonthUnit(unit, slots0, slots1, options) {
 
 function diffPlainRelativeUnit(unit, options, diffExact, relativeOps, endEpochNano) {
   return countRelativeUnit(unit, {
-    he: diffExact,
+    ge: diffExact,
     le: relativeOps,
     ie: endEpochNano
   }, refineUnitDiffOptions(unit, options));
